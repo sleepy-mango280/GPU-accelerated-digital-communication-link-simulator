@@ -1,0 +1,7 @@
+# Core numerics + GPU kernels.
+# numba ships numba.cuda up to 0.61; on newer numba (or for the newest CUDA
+# toolkits) also install NVIDIA's package:  pip install "numba-cuda[cu12]"
+numba>=0.59
+numpy>=1.24
+matplotlib>=3.7
+pytest>=7.4
