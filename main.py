@@ -31,7 +31,7 @@ def bit_count(text: str) -> int:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="GPU-accelerated digital communication link simulator")
     p.add_argument("--mod", default="bpsk", help="modulation: bpsk")
-    p.add_argument("--code", default="none", help="channel code: none")
+    p.add_argument("--code", default="none", help="channel code: none, hamming")
     p.add_argument("--snr", nargs=2, type=float, default=[0.0, 10.0], metavar=("START", "STOP"),
                    help="Eb/N0 range in dB (inclusive)")
     p.add_argument("--step", type=float, default=1.0, help="Eb/N0 step in dB")
@@ -102,6 +102,10 @@ def run_ber(cfg: SimConfig, use_gpu: bool, out_dir: Path) -> None:
     curves = [Curve(f"{cfg.mod.upper()} {cfg.code} (simulated)", snr, [p.ber for p in points])]
     if theory is not None:
         curves.append(Curve(f"{cfg.mod.upper()} {cfg.code} (theory)", snr, theory, theory=True))
+    uncoded = theoretical_ber(cfg.mod, "none", snr, use_gpu=use_gpu) if cfg.code != "none" else None
+    if uncoded is not None:  # reference line: the gap to it is the coding gain
+        curves.append(Curve(f"{cfg.mod.upper()} uncoded (theory)", snr, uncoded,
+                            theory=True, color=1))
     png = plot_ber(curves, out_dir / f"{stem}.png", title=f"{cfg.mod.upper()} / {cfg.code}")
     print(f"Saved   : {out_dir / (stem + '.csv')}, {png}")
 

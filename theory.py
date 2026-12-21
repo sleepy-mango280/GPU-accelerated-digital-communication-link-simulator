@@ -21,6 +21,9 @@ out[b].
 
 Theoretical bit error rates (Gray coding, AWGN, g = Eb/N0 linear):
     BPSK / QPSK : Pb = Q( sqrt(2 g) )
+    Hamming(7,4): each coded bit carries R = 4/7 info bits, so it sees
+                  Eb_coded/N0 = R g and errs with p = Pb_uncoded(R g). The
+                  exact post-decoding BER for that p is in hamming.py.
 """
 from __future__ import annotations
 
@@ -99,8 +102,20 @@ THEORY_UNCODED = {
 }
 
 
+def ber_hamming(mod: str, ebn0_db, use_gpu: bool = True) -> np.ndarray:
+    """Hard-decision Hamming(7,4) over ``mod``: exact given the coded-bit error rate."""
+    from hamming import K, N, post_decoding_ber
+
+    coded_db = np.asarray(ebn0_db, dtype=np.float64) + 10.0 * np.log10(K / N)
+    return post_decoding_ber(THEORY_UNCODED[mod](coded_db, use_gpu))
+
+
 def theoretical_ber(mod: str, code: str, ebn0_db, use_gpu: bool = True) -> np.ndarray | None:
     """Theory curve for a (modulation, code) pair, or None if none is defined."""
-    if code == "none" and mod in THEORY_UNCODED:
+    if mod not in THEORY_UNCODED:
+        return None
+    if code == "none":
         return THEORY_UNCODED[mod](ebn0_db, use_gpu)
+    if code == "hamming":
+        return ber_hamming(mod, ebn0_db, use_gpu)
     return None

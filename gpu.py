@@ -63,9 +63,10 @@ def simulator_enabled() -> bool:
 
 
 def enable_simulator() -> None:
-    """Switch to the CUDA simulator. Must run before numba.cuda is imported."""
-    if "numba.cuda" in sys.modules and not simulator_enabled():
-        raise RuntimeError("enable_simulator() called after numba.cuda was imported")
+    """Switch to the CUDA simulator. Must run before numba is first imported,
+    because numba reads its configuration from the environment at import time."""
+    if "numba" in sys.modules and not simulator_enabled():
+        raise RuntimeError("enable_simulator() called after numba was imported")
     os.environ[SIM_ENV_VAR] = "1"
 
 

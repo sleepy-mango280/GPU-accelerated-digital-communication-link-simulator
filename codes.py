@@ -7,8 +7,8 @@ reference) and on Numba device arrays (GPU):
     encode: info bits (length multiple of k)  -> coded bits (length * n/k)
     decode: hard coded bits                   -> estimated info bits
 
-``none`` is the identity code (k = n = 1). The pipeline in link.py treats all
-codes the same way.
+Available: ``none`` (identity, k = n = 1) and ``hamming`` (Hamming(7,4), see
+hamming.py). The pipeline in link.py treats all codes the same way.
 """
 from __future__ import annotations
 
@@ -56,7 +56,9 @@ class IdentityCodec:
 
 def get_codec(name: str) -> Codec:
     """Construct a codec by CLI name."""
-    factories = {"none": IdentityCodec}
+    from hamming import HammingCodec
+
+    factories = {"none": IdentityCodec, "hamming": HammingCodec}
     try:
         return factories[name]()
     except KeyError:
