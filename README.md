@@ -131,7 +131,7 @@ and 0.47 dB at 1e-6, rising toward 0.5 dB at lower error rates. That is modest, 
 hard-decision code. With 1e7 bits, 11–12 dB produce no errors (the expected BER there is below 1e-7), so
 those points are not plotted.
 
-## The math, module by module
+## Mathematical context
 
 ### `config.py` — simulation parameters
 Holds the default SNR range, bits per point, launch grid and seed. A Monte-Carlo BER estimate needs about
