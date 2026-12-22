@@ -23,11 +23,6 @@ flowchart LR
     T[theory.py<br/>Q-function] --> H
 ```
 
-```
-bits ─► encoder ─► modulator ─► (+ noise) ─► demodulator ─► decoder ─► bits'
-  └───────────────────────── compare: BER = errors / bits ──────────────┘
-```
-
 ## Setup
 
 Requires Python 3.10+. For real GPU runs you also need an NVIDIA GPU with a working driver and CUDA toolkit.
@@ -149,6 +144,7 @@ and 0.47 dB at 1e-6, rising toward 0.5 dB at lower error rates. That is modest, 
 hard-decision code. With 1e7 bits, 11–12 dB produce no errors (the expected BER there is below 1e-7), so
 those points are not plotted.
 
+<<<<<<< HEAD
 ### Reed–Solomon RS(255,223) over BPSK
 
 `python main.py --cpu --mod bpsk --code rs --snr 3 7 --step 0.5 --bits 1e7`
@@ -228,6 +224,9 @@ bursts happened to touch 20 bytes. Coincidences like this set a small residual f
 these burst settings). Interleaving across blocks would push it lower.
 
 ## The math, module by module
+=======
+## Mathematical context
+>>>>>>> 18165504907c8586c83ae720fae2d727472f8d5b
 
 ### `config.py` — simulation parameters
 Holds the default SNR range, bits per point, launch grid and seed. A Monte-Carlo BER estimate needs about
