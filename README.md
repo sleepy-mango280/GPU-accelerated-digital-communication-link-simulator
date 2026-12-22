@@ -23,11 +23,6 @@ flowchart LR
     T[theory.py<br/>Q-function] --> H
 ```
 
-```
-bits ─► encoder ─► modulator ─► (+ noise) ─► demodulator ─► decoder ─► bits'
-  └───────────────────────── compare: BER = errors / bits ──────────────┘
-```
-
 ## Setup
 
 Requires Python 3.10+. For real GPU runs you also need an NVIDIA GPU with a working driver and CUDA toolkit.
