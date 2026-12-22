@@ -18,6 +18,31 @@ def test_bpsk_mapping():
 
 
 @pytest.mark.parametrize("name", sorted(mod.CONSTELLATIONS))
+def test_points_are_distinct(name):
+    table = mod.get_constellation(name)
+    assert len(np.unique(table)) == len(table)
+
+
+@pytest.mark.parametrize("name", ["qpsk", "16qam"])
+def test_gray_coding_nearest_neighbours_differ_in_one_bit(name):
+    table = mod.get_constellation(name)
+    dist = np.abs(table[:, None] - table[None, :])
+    d_min = dist[dist > 0].min()
+    pairs = np.argwhere(np.isclose(dist, d_min))
+    assert len(pairs) > 0
+    for a, b in pairs:
+        assert bin(int(a) ^ int(b)).count("1") == 1, (name, a, b)
+
+
+def test_16qam_layout():
+    table = mod.qam16_table() * np.sqrt(10)
+    assert sorted(set(np.round(table.real).astype(int))) == [-3, -1, 1, 3]
+    assert sorted(set(np.round(table.imag).astype(int))) == [-3, -1, 1, 3]
+    assert table[0b0000] == pytest.approx(-3 - 3j)   # Gray 4-PAM: 00 -> -3
+    assert table[0b1010] == pytest.approx(3 + 3j)    # 10 -> +3
+
+
+@pytest.mark.parametrize("name", sorted(mod.CONSTELLATIONS))
 def test_noiseless_round_trip_cpu(name):
     table = mod.get_constellation(name)
     b = random_bits_cpu(mod.bits_per_symbol(table) * 1000, np.random.default_rng(0))

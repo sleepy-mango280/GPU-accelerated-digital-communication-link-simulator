@@ -66,6 +66,7 @@ class Link(ABC):
         self.table = modulation.get_constellation(cfg.mod)
         self.k_mod = modulation.bits_per_symbol(self.table)
         self.rate = code_rate(self.codec)
+        self.p_gb, self.p_bg = channel.burst_probs(cfg.burst_mean_bits, cfg.burst_gap_bits, self.k_mod)
 
     def sigma(self, ebn0_db: float) -> float:
         return channel.ebn0_db_to_sigma(ebn0_db, self.k_mod, self.rate)
@@ -105,9 +106,14 @@ class CpuLink(Link):
     def reseed(self, seed: int) -> None:
         self.rng = np.random.default_rng(seed)
 
+    def add_noise(self, syms: np.ndarray, sigma: float) -> np.ndarray:
+        if self.cfg.burst:
+            return channel.burst_cpu(syms, sigma, self.cfg.burst_jam_std, self.p_gb, self.p_bg, self.rng)
+        return channel.awgn_cpu(syms, sigma, self.rng)
+
     def transmit(self, tx: np.ndarray, sigma: float) -> np.ndarray:
         coded = self.codec.encode_cpu(tx)
-        rx_syms = channel.awgn_cpu(modulation.modulate_cpu(coded, self.table), sigma, self.rng)
+        rx_syms = self.add_noise(modulation.modulate_cpu(coded, self.table), sigma)
         return self.codec.decode_cpu(modulation.demodulate_cpu(rx_syms, self.table))
 
     def run_chunk(self, n_bits: int, sigma: float) -> int:
@@ -133,7 +139,10 @@ class GpuLink(Link):
         g = self.grid
         coded = self.codec.encode_gpu(tx_dev, g)
         syms = modulation.modulate_gpu(coded, self.table_dev, self.k_mod, g)
-        channel.awgn_gpu(syms, sigma, self.states, g)
+        if self.cfg.burst:
+            channel.burst_gpu(syms, sigma, self.cfg.burst_jam_std, self.p_gb, self.p_bg, self.states, g)
+        else:
+            channel.awgn_gpu(syms, sigma, self.states, g)
         rx = modulation.demodulate_gpu(syms, self.table_dev, self.k_mod, g)
         return self.codec.decode_gpu(rx, g)
 

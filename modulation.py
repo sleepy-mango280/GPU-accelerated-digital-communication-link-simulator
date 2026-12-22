@@ -12,8 +12,28 @@ def bpsk_table() -> np.ndarray:
     return np.array([1.0, -1.0], dtype=np.complex64)
 
 
+def qpsk_table() -> np.ndarray:
+    # Label b0 b1: b0 picks the sign of I, b1 the sign of Q, so adjacent points
+    # differ in one bit (Gray). Scaled by 1/sqrt(2) for unit energy.
+    pts = [complex(1 - 2 * (lab >> 1), 1 - 2 * (lab & 1)) for lab in range(4)]
+    return (np.array(pts) / math.sqrt(2)).astype(np.complex64)
+
+
+# Gray-coded 4-PAM: neighbouring levels differ in one bit.
+_GRAY_PAM4 = {0b00: -3, 0b01: -1, 0b11: 1, 0b10: 3}
+
+
+def qam16_table() -> np.ndarray:
+    # Label b0 b1 b2 b3: (b0, b1) -> I level, (b2, b3) -> Q level, each Gray 4-PAM.
+    # Average energy of levels {+-1, +-3} per axis is 5, so 10 per point.
+    pts = [complex(_GRAY_PAM4[lab >> 2], _GRAY_PAM4[lab & 0b11]) for lab in range(16)]
+    return (np.array(pts) / math.sqrt(10)).astype(np.complex64)
+
+
 CONSTELLATIONS: dict[str, np.ndarray] = {
     "bpsk": bpsk_table(),
+    "qpsk": qpsk_table(),
+    "16qam": qam16_table(),
 }
 
 

@@ -28,6 +28,14 @@ SIM_BLOCKS = 4
 SIM_THREADS = 32
 SIM_CHUNK_BITS = 1 << 16
 
+# Burst channel (Gilbert-Elliott), in channel bits so bursts cover the same
+# number of bits for every modulation. A jammer std of 1.0 per dimension is
+# 3 dB stronger than the unit-energy signal, so bits inside a burst are
+# mostly guesses.
+BURST_MEAN_BITS = 16.0
+BURST_MEAN_GAP_BITS = 10_000.0
+BURST_JAM_STD = 1.0
+
 
 @dataclass(frozen=True)
 class SimConfig:
@@ -44,6 +52,9 @@ class SimConfig:
     threads: int = GPU_THREADS
     seed: int = DEFAULT_SEED
     burst: bool = False
+    burst_mean_bits: float = BURST_MEAN_BITS
+    burst_gap_bits: float = BURST_MEAN_GAP_BITS
+    burst_jam_std: float = BURST_JAM_STD
 
     def snr_points(self) -> np.ndarray:
         """Inclusive Eb/N0 grid in dB, e.g. 0, 1, ..., 10."""

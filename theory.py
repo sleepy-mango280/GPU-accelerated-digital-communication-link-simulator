@@ -97,8 +97,19 @@ def ber_bpsk(ebn0_db, use_gpu: bool = True) -> np.ndarray:
     return q_function(np.sqrt(2.0 * db_to_linear(ebn0_db)), use_gpu)
 
 
+def ber_16qam(ebn0_db, use_gpu: bool = True) -> np.ndarray:
+    # Gray 16-QAM = two Gray 4-PAMs. With x = sqrt(4/5 Eb/N0) (the half-distance
+    # over sigma), averaging the sign bit and the inner/outer bit over the four
+    # levels gives the exact BER  3/4 Q(x) + 1/2 Q(3x) - 1/4 Q(5x).
+    x = np.sqrt(0.8 * db_to_linear(ebn0_db))
+    q = q_function(np.concatenate([x, 3 * x, 5 * x]), use_gpu).reshape(3, -1)
+    return 0.75 * q[0] + 0.5 * q[1] - 0.25 * q[2]
+
+
 THEORY_UNCODED = {
     "bpsk": ber_bpsk,
+    "qpsk": ber_bpsk,  # Gray QPSK = two independent BPSKs on I and Q
+    "16qam": ber_16qam,
 }
 
 

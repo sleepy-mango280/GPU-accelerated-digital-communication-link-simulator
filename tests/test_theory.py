@@ -46,13 +46,24 @@ def _check_against_theory(link, ebn0_db, n_sigma=4.0):
     assert abs(pt.errors - pt.bits * expected) < tol, (pt, expected)
 
 
-@pytest.mark.parametrize("code,ebn0_db", [("none", 0.0), ("none", 6.0),
-                                          ("hamming", 2.0), ("hamming", 6.0)])
-def test_cpu_link_matches_theory(code, ebn0_db):
-    _check_against_theory(CpuLink(SimConfig(code=code, total_bits=400_000)), ebn0_db)
+def test_16qam_theory_reference_values():
+    # Exact Gray 16-QAM BER at Eb/N0 = 10 dB, from the closed form with x = sqrt(8).
+    x = math.sqrt(8.0)
+    q = [0.5 * math.erfc(v / math.sqrt(2)) for v in (x, 3 * x, 5 * x)]
+    expected = 0.75 * q[0] + 0.5 * q[1] - 0.25 * q[2]
+    assert theory.ber_16qam([10.0], use_gpu=False)[0] == pytest.approx(expected, rel=1e-9)
 
 
-@pytest.mark.parametrize("code", ["none", "hamming"])
-def test_gpu_link_matches_theory(code, grid):
-    cfg = SimConfig(code=code, total_bits=2_000, blocks=grid.blocks, threads=grid.threads)
+@pytest.mark.parametrize("mod,code,ebn0_db", [
+    ("bpsk", "none", 0.0), ("bpsk", "none", 6.0),
+    ("bpsk", "hamming", 2.0), ("bpsk", "hamming", 6.0),
+    ("qpsk", "none", 4.0), ("16qam", "none", 4.0), ("16qam", "none", 10.0),
+])
+def test_cpu_link_matches_theory(mod, code, ebn0_db):
+    _check_against_theory(CpuLink(SimConfig(mod=mod, code=code, total_bits=400_000)), ebn0_db)
+
+
+@pytest.mark.parametrize("mod,code", [("bpsk", "none"), ("bpsk", "hamming"), ("16qam", "none")])
+def test_gpu_link_matches_theory(mod, code, grid):
+    cfg = SimConfig(mod=mod, code=code, total_bits=2_000, blocks=grid.blocks, threads=grid.threads)
     _check_against_theory(GpuLink(cfg), 0.0)

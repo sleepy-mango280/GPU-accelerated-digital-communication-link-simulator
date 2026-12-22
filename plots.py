@@ -43,3 +43,29 @@ def plot_ber(curves: list[Curve], path: Path, title: str = "BER vs Eb/N0") -> Pa
     fig.savefig(path, dpi=130)
     plt.close(fig)
     return path
+
+
+def plot_constellation(rx: np.ndarray, table: np.ndarray, path: Path, title: str) -> Path:
+    # Received symbols as a cloud, ideal points on top labelled with their Gray bits.
+    k = int(round(np.log2(len(table))))
+    fig, ax = plt.subplots(figsize=(5.5, 5.5))
+    ax.scatter(rx.real, rx.imag, s=2, alpha=0.25, color="C0", label="received")
+    ax.scatter(table.real, table.imag, s=40, color="C3", marker="x", label="ideal")
+    for label, pt in enumerate(table):
+        ax.annotate(format(label, f"0{k}b"), (pt.real, pt.imag), textcoords="offset points",
+                    xytext=(0, 8), ha="center", fontsize=9, fontweight="bold")
+    lim = 1.15 * max(np.abs(table.real).max(), np.abs(table.imag).max()) + 0.4
+    ax.set_xlim(-lim, lim)
+    ax.set_ylim(-lim, lim)
+    ax.set_aspect("equal")
+    ax.axhline(0, color="gray", lw=0.5)
+    ax.axvline(0, color="gray", lw=0.5)
+    ax.set_xlabel("In-phase (I)")
+    ax.set_ylabel("Quadrature (Q)")
+    ax.set_title(title)
+    ax.legend(loc="upper right", fontsize=8)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path

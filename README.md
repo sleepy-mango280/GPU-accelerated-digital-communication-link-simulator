@@ -52,23 +52,32 @@ python -c "from numba import cuda; cuda.detect()"
 python main.py --mod bpsk --code none --snr 0 10 --bits 1e7
 python main.py --mod bpsk --code hamming --snr 0 12 --bits 1e7
 python main.py --mod bpsk --code rs --snr 3 7 --step 0.5 --bits 1e7
+python main.py --mod qpsk --code hamming --snr 0 12
+python main.py --mod 16qam --code rs --burst --snr 4 16
+python main.py --mod qpsk --burst --compare none hamming rs --snr 0 14 --bits 1e7
+python main.py --mod 16qam --constellation --snr 14 14
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
-| `--mod` | modulation (`bpsk`) | `bpsk` |
+| `--mod` | modulation (`bpsk`, `qpsk`, `16qam`) | `bpsk` |
 | `--code` | channel code (`none`, `hamming`, `rs`) | `none` |
 | `--snr START STOP` | Eb/N0 range in dB, inclusive | `0 10` |
 | `--step` | Eb/N0 step in dB | `1` |
 | `--bits` | information bits per SNR point (accepts `1e7`) | `1e6` |
 | `--seed` | base random seed | `1234` |
 | `--blocks`, `--threads` | CUDA launch grid | `256 256` |
+| `--burst` | burst-noise (Gilbert–Elliott) channel instead of plain AWGN | off |
+| `--compare CODE …` | run several codes on the same channel, plot them together | — |
+| `--constellation` | save a received-constellation scatter at the first SNR | off |
 | `--out` | output directory | `results/` |
 | `--cpu` | use the NumPy reference instead of CUDA | off |
 | `--cudasim` | run the CUDA kernels on Numba's CPU simulator | off |
 
 Each run prints a table of simulated vs theoretical BER and writes `results/ber_<mod>_<code>.csv` and `.png`.
 Plots for a coded link also show the uncoded theory curve, so the coding gain can be read off directly.
+With `--burst` there is no closed-form curve, so the table shows simulation only, and the uncoded AWGN
+curve is drawn for reference. `--compare` writes `results/compare_<mod>[_burst].png`.
 Results are reproducible: each SNR point gets its own seed derived from `(seed, Eb/N0)`.
 
 ### Running without a GPU
@@ -93,9 +102,10 @@ pytest
 The suite covers the bit utilities, modulation, the Q-function and noise scaling, Hamming(7,4) (including
 every single-bit error in every codeword), GF(2⁸) field laws checked exhaustively over all elements,
 Reed–Solomon (every error count from 0 to 16 corrected, failure reported at 17 and beyond, GPU decoder
-identical to the CPU one), and end-to-end BER against theory. GPU tests run on the real
-device when an NVIDIA driver is present. Otherwise `tests/conftest.py` switches them to the CUDA simulator.
-On the simulator the suite takes about 40 s.
+identical to the CPU one), Gray coding of QPSK/16-QAM, burst-channel statistics on CPU and GPU, and
+end-to-end BER against theory. GPU tests run on the real device when an NVIDIA driver is present.
+Otherwise `tests/conftest.py` switches them to the CUDA simulator. On the simulator the suite takes under
+a minute.
 
 ## Results
 
@@ -164,6 +174,59 @@ are 31 failed blocks out of 5,606 (theory: ~25). At 6.5 dB the 18 errors are a *
 when theory expects 0.13 per 1e7 bits. Seeing at least one has a ~12 % chance, so that point is a lucky
 draw, not a disagreement. Trustworthy points further down the curve need far more bits.
 
+### QPSK and 16-QAM over AWGN
+
+`python main.py --cpu --mod qpsk --code none --snr 0 10 --bits 1e7`<br>
+`python main.py --cpu --mod 16qam --code none --snr 0 14 --bits 1e7`
+
+| Eb/N0 (dB) | QPSK simulated | QPSK theory | 16-QAM simulated | 16-QAM theory |
+|---:|---:|---:|---:|---:|
+| 0 | 7.865e-02 | 7.865e-02 | 1.409e-01 | 1.410e-01 |
+| 4 | 1.242e-02 | 1.250e-02 | 5.858e-02 | 5.862e-02 |
+| 8 | 1.883e-04 | 1.909e-04 | 9.309e-03 | 9.247e-03 |
+| 10 | 3.900e-06 | 3.872e-06 | 1.757e-03 | 1.754e-03 |
+| 12 | | | 1.402e-04 | 1.387e-04 |
+| 14 | | | 2.800e-06 | 2.763e-06 |
+
+Gray QPSK has exactly the BER of BPSK at the same Eb/N0: it is two BPSKs, one on each axis. 16-QAM carries
+twice the bits per symbol but needs about 4 dB more Eb/N0 for the same error rate. Full sweeps:
+[`ber_qpsk_none.csv`](results/ber_qpsk_none.csv), [`ber_16qam_none.csv`](results/ber_16qam_none.csv).
+
+| QPSK at 10 dB | 16-QAM at 14 dB |
+|---|---|
+| ![QPSK constellation](results/constellation_qpsk.png) | ![16-QAM constellation](results/constellation_16qam.png) |
+
+The labels show the Gray mapping. Every pair of nearest neighbours differs in exactly one bit, so the most
+likely symbol error, to an adjacent point, costs a single bit error.
+
+### Burst noise: Reed–Solomon vs Hamming
+
+`python main.py --cpu --mod qpsk --burst --compare none hamming rs --snr 0 14 --bits 1e7`
+
+![QPSK over a burst channel: none vs Hamming vs RS](results/compare_qpsk_burst.png)
+
+| Eb/N0 (dB) | uncoded | Hamming(7,4) | RS(255,223) |
+|---:|---:|---:|---:|
+| 6 | 2.772e-03 | 2.705e-03 | 1.545e-04 |
+| 7 | 1.177e-03 | 1.037e-03 | 2.500e-06 |
+| 8 | 5.627e-04 | 5.015e-04 | 0 |
+| 10 | 3.964e-04 | 3.756e-04 | 0 |
+| 12 | 3.766e-04 | 3.758e-04 | 0 |
+| 14 | 3.801e-04 | 3.910e-04 | 0 |
+
+(0 = no errors in 1e7 bits.) The channel adds bursts of strong interference, 16 bits long on average and
+10,000 bits apart. Above ~9 dB the Gaussian noise no longer matters, and both the uncoded link and Hamming
+hit an **error floor of 3.8e-4** that no amount of signal power removes. That matches a direct estimate:
+0.16 % of bits fall inside a burst, and about 24 % of those are flipped. Hamming gives no help at all,
+because a burst puts several errors into each 7-bit word and the code can fix only one.
+
+RS works on bytes. A 16-bit burst damages just 2–3 of a block's 255 bytes, far below the 16 it can
+repair, so RS shows **no errors in 1e7 bits from 8 dB up**. The same holds for 16-QAM
+(`python main.py --mod 16qam --code rs --burst --snr 4 16`): zero errors at 12–14 dB and 16 dB.
+At 15 dB there were 54 errors from a single failed block, out of 5,606. In that block three separate
+bursts happened to touch 20 bytes. Coincidences like this set a small residual floor (around 1e-6 with
+these burst settings). Interleaving across blocks would push it lower.
+
 ## The math, module by module
 
 ### `config.py` — simulation parameters
@@ -183,15 +246,36 @@ Text is UTF-8 encoded and unpacked MSB-first, one bit per `uint8`. Random bits a
 A constellation is a table of M = 2ᵏ points indexed by bit label. The modulator reads k bits as a label and
 looks up the point. The demodulator picks the **nearest point**, argminₘ |r − sₘ|². That is the
 maximum-likelihood decision for AWGN with equally likely symbols. Tables are scaled to unit average energy.
-BPSK maps 0 → +1 and 1 → −1.
 
-### `channel.py` — additive white Gaussian noise
+- **BPSK:** 0 → +1, 1 → −1.
+- **QPSK:** bits b₀b₁ → ((1 − 2b₀) + j(1 − 2b₁)) / √2. Each bit sets the sign of one axis, which is Gray
+  by construction.
+- **16-QAM:** b₀b₁ picks the I level and b₂b₃ the Q level, each with Gray 4-PAM
+  00 → −3, 01 → −1, 11 → +1, 10 → +3. The levels ±1, ±3 have mean energy 5 per axis, 10 per point, so the
+  table is divided by √10.
+
+### `channel.py` — AWGN and burst noise
 Each unit-energy symbol carries k coded bits, and each coded bit carries R information bits, so
 **Eb = 1/(kR)**. For Eb/N0 = γ (linear), N0 = Eb/γ. Complex AWGN puts variance N0/2 on each of I and Q:
 
   σ = √(1 / (2kRγ))
 
 For uncoded BPSK (k = R = 1) a bit is wrong when the noise exceeds 1, so P_b = Q(1/σ) = Q(√(2γ)).
+
+**Burst noise** uses a Gilbert–Elliott channel, a two-state Markov chain over the symbols. The *good*
+state is plain AWGN. In the *bad* state a jammer adds variance σ_J² per dimension (σ_J = 1, i.e. 3 dB
+stronger than the signal). The chain switches good → bad with probability p_GB and bad → good with p_BG
+per symbol. Time spent in each state is therefore geometric, with mean burst 1/p_BG and mean gap 1/p_GB
+symbols, and the long-run bad fraction is p_GB / (p_GB + p_BG). The defaults are set in channel bits
+(mean burst 16 bits, mean gap 10,000 bits) and converted per modulation, so bursts cover the same number of
+bits whatever the constellation.
+
+The chain is sequential, which does not map directly onto thousands of independent threads. On the GPU
+each thread runs the chain over a contiguous segment of 4,096 symbols, in a grid-stride loop over segments,
+and starts each segment in the stationary distribution. Every symbol then has exactly the right marginal
+probability of being in a burst. The only approximation is that the chain restarts at segment edges, which
+are 250× longer than a burst. The CPU reference avoids stepping symbol by symbol: it draws alternating
+geometric sojourn lengths and expands them with `np.repeat`.
 
 ### `theory.py` — Q-function by numerical integration
 Q(x) = P(N(0,1) > x) is evaluated with **Craig's formula**, which has a finite range:
@@ -200,7 +284,19 @@ Q(x) = P(N(0,1) > x) is evaluated with **Craig's formula**, which has a finite r
 
 It is computed as a midpoint Riemann sum on the GPU. One block handles each x, and its threads split the
 θ slices and atomically add their partial sums. The integrand is smooth, so 2048 slices match `erfc` to
-~1e-15. Theory curve: BPSK P_b = Q(√(2Eb/N0)).
+~1e-15.
+
+Theory curves (Gray coding, AWGN, γ = Eb/N0):
+
+- **BPSK and QPSK:** P_b = Q(√(2γ)).
+- **16-QAM:** two Gray 4-PAMs. Averaging the sign bit and the inner/outer bit over the four levels gives the
+  exact result, with x = √(4γ/5) (half the point spacing over σ):
+
+  P_b = ¾ Q(x) + ½ Q(3x) − ¼ Q(5x)
+
+- **Coded curves** feed the coded-bit error rate into the Hamming and RS formulas below. That is exact for
+  BPSK and QPSK, whose bit errors are independent. For 16-QAM it is an approximation, because the two bits
+  on one axis have different error rates and are correlated.
 
 ### `codes.py` — channel codes
 A common interface for codes that map k information bits to n coded bits (rate R = k/n), with
@@ -285,13 +381,14 @@ sum is done in log space. Miscorrection (landing on a wrong codeword) has probab
 neglected. A Monte-Carlo check over 10,000 blocks agrees with the formula to 0.1 %.
 
 ### `link.py` — the Monte-Carlo pipeline
-Streams the bits for each SNR point through encode → modulate → AWGN → demodulate → decode in chunks. Each
+Streams the bits for each SNR point through encode → modulate → channel → demodulate → decode in chunks. Each
 chunk holds a whole number of codewords and symbols. On the GPU the only per-chunk transfer to the host is
 the error count.
 
 ### `plots.py` — figures
 Semilog BER plots: simulated points as markers, theory as lines. Points with zero errors are left out,
-because they cannot be drawn on a log axis.
+because they cannot be drawn on a log axis. Constellation plots scatter the received symbols around the ideal
+points and label each point with its Gray bits.
 
 ## Project layout
 
