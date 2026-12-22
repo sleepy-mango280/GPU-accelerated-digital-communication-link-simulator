@@ -1,4 +1,3 @@
-"""Text/bit conversion, random bits and error counting (CPU and GPU)."""
 import numpy as np
 from numba import cuda
 

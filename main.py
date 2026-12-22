@@ -31,7 +31,7 @@ def bit_count(text: str) -> int:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="GPU-accelerated digital communication link simulator")
     p.add_argument("--mod", default="bpsk", help="modulation: bpsk")
-    p.add_argument("--code", default="none", help="channel code: none, hamming")
+    p.add_argument("--code", default="none", help="channel code: none, hamming, rs")
     p.add_argument("--snr", nargs=2, type=float, default=[0.0, 10.0], metavar=("START", "STOP"),
                    help="Eb/N0 range in dB (inclusive)")
     p.add_argument("--step", type=float, default=1.0, help="Eb/N0 step in dB")

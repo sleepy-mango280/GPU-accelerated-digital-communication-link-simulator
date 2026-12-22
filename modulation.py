@@ -1,19 +1,3 @@
-"""Digital modulation: bits -> complex symbols and back, by table lookup.
-
-A constellation is a table of M = 2**k complex points, indexed by the bit
-label of each point: ``table[label]`` is the point that carries the k bits of
-``label``, MSB first. Then:
-
-* modulate:   label = bits[s*k : s*k + k] read as an integer; symbol = table[label]
-* demodulate: nearest point, i.e. label = argmin_m |r - table[m]|^2, then
-              write the label's k bits back out.
-
-For AWGN with equally likely symbols, nearest-point is the maximum-likelihood
-(minimum symbol error) hard decision. All tables are scaled so the average
-symbol energy E|s|^2 is 1, which is what channel.py assumes.
-
-BPSK: 0 -> +1, 1 -> -1.
-"""
 from __future__ import annotations
 
 import math
@@ -44,7 +28,7 @@ def bits_per_symbol(table: np.ndarray) -> int:
     return int(round(math.log2(len(table))))
 
 
-# ------------------------------------------------------------------ CPU reference
+#CPU reference
 
 
 def modulate_cpu(bits: np.ndarray, table: np.ndarray) -> np.ndarray:
@@ -62,7 +46,7 @@ def demodulate_cpu(symbols: np.ndarray, table: np.ndarray) -> np.ndarray:
     return ((labels[:, None] >> shifts) & 1).astype(np.uint8).ravel()
 
 
-# ----------------------------------------------------------------------- GPU
+#GPU
 
 
 @cuda.jit
@@ -92,7 +76,6 @@ def _demodulate_kernel(symbols, table, k, bits):
 
 
 def modulate_gpu(bits, table_dev, k: int, grid: Grid):
-    """Device bits (length multiple of k) -> device complex64 symbols."""
     if bits.size % k:
         raise ValueError(f"bit count {bits.size} is not a multiple of {k}")
     symbols = cuda.device_array(bits.size // k, dtype=np.complex64)
@@ -101,7 +84,6 @@ def modulate_gpu(bits, table_dev, k: int, grid: Grid):
 
 
 def demodulate_gpu(symbols, table_dev, k: int, grid: Grid):
-    """Device symbols -> device hard-decision bits (nearest constellation point)."""
     bits = cuda.device_array(symbols.size * k, dtype=np.uint8)
     _demodulate_kernel[grid.blocks, grid.threads](symbols, table_dev, k, bits)
     return bits

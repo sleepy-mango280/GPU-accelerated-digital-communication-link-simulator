@@ -1,4 +1,3 @@
-"""Constellation tables, modulation and nearest-point demodulation."""
 import numpy as np
 import pytest
 from numba import cuda

@@ -10,7 +10,7 @@ from gpu import Grid, cuda_driver_present, enable_simulator, require_cuda, simul
 if not cuda_driver_present() and not simulator_enabled():
     enable_simulator()
 
-require_cuda()  # silences simulator warnings; raises if a driver exists but no device
+require_cuda()  
 
 
 @pytest.fixture(scope="session")

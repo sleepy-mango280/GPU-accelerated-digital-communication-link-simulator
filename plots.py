@@ -10,7 +10,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # headless: write PNGs only
+matplotlib.use("Agg") 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -21,7 +21,7 @@ class Curve:
     ebn0_db: np.ndarray
     ber: np.ndarray
     theory: bool = False
-    color: int = 0  # matplotlib cycle index; give a theory curve its simulation's color
+    color: int = 0  
 
 
 def plot_ber(curves: list[Curve], path: Path, title: str = "BER vs Eb/N0") -> Path:

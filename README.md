@@ -51,12 +51,13 @@ python -c "from numba import cuda; cuda.detect()"
 ```bash
 python main.py --mod bpsk --code none --snr 0 10 --bits 1e7
 python main.py --mod bpsk --code hamming --snr 0 12 --bits 1e7
+python main.py --mod bpsk --code rs --snr 3 7 --step 0.5 --bits 1e7
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
 | `--mod` | modulation (`bpsk`) | `bpsk` |
-| `--code` | channel code (`none`, `hamming`) | `none` |
+| `--code` | channel code (`none`, `hamming`, `rs`) | `none` |
 | `--snr START STOP` | Eb/N0 range in dB, inclusive | `0 10` |
 | `--step` | Eb/N0 step in dB | `1` |
 | `--bits` | information bits per SNR point (accepts `1e7`) | `1e6` |
@@ -90,7 +91,9 @@ pytest
 ```
 
 The suite covers the bit utilities, modulation, the Q-function and noise scaling, Hamming(7,4) (including
-every single-bit error in every codeword), and end-to-end BER against theory. GPU tests run on the real
+every single-bit error in every codeword), GF(2⁸) field laws checked exhaustively over all elements,
+Reed–Solomon (every error count from 0 to 16 corrected, failure reported at 17 and beyond, GPU decoder
+identical to the CPU one), and end-to-end BER against theory. GPU tests run on the real
 device when an NVIDIA driver is present. Otherwise `tests/conftest.py` switches them to the CUDA simulator.
 On the simulator the suite takes about 40 s.
 
@@ -135,6 +138,31 @@ cross at **5.9 dB**. Above that, single-error correction wins. The **coding gain
 and 0.47 dB at 1e-6, rising toward 0.5 dB at lower error rates. That is modest, as expected for a short
 hard-decision code. With 1e7 bits, 11–12 dB produce no errors (the expected BER there is below 1e-7), so
 those points are not plotted.
+
+### Reed–Solomon RS(255,223) over BPSK
+
+`python main.py --cpu --mod bpsk --code rs --snr 3 7 --step 0.5 --bits 1e7`
+
+![RS(255,223) vs uncoded BPSK](results/ber_bpsk_rs.png)
+
+| Eb/N0 (dB) | errors | simulated BER | theory | uncoded theory |
+|---:|---:|---:|---:|---:|
+| 3.0 | 309,304 | 3.093e-02 | 3.087e-02 | 2.288e-02 |
+| 4.0 | 180,566 | 1.805e-02 | 1.804e-02 | 1.250e-02 |
+| 5.0 | 70,397 | 7.039e-03 | 7.017e-03 | 5.954e-03 |
+| 5.5 | 13,035 | 1.303e-03 | 1.283e-03 | 3.862e-03 |
+| 6.0 | 496 | 4.959e-05 | 4.333e-05 | 2.388e-03 |
+| 6.5 | 18 | 1.800e-06 | 2.349e-07 | 1.400e-03 |
+
+RS(255,223) shows the *waterfall* typical of long codes. It is slightly worse than uncoded below
+**5.1 dB**, then the BER falls by four orders of magnitude in 1 dB. The coding gain is **3.4 dB at BER
+1e-5**, 4.2 dB at 1e-6 and 5.7 dB at 1e-9. Hamming(7,4) manages 0.4–0.5 dB at the same error rates.
+
+Errors come in clusters, which matters when reading the high-SNR points. The decoder either fixes a whole
+255-byte block or gives up on it, and a failed block carries about 17 bit errors. At 6.0 dB the 496 errors
+are 31 failed blocks out of 5,606 (theory: ~25). At 6.5 dB the 18 errors are a *single* failed block,
+when theory expects 0.13 per 1e7 bits. Seeing at least one has a ~12 % chance, so that point is a lucky
+draw, not a disagreement. Trustworthy points further down the curve need far more bits.
 
 ## The math, module by module
 
@@ -200,6 +228,62 @@ follows from assuming the all-zero codeword and summing over all 2⁷ error patt
 For small p this is ≈ 9p². The 21 double-error patterns leave 36 wrong info bits in total, spread over
 4 info bits.
 
+### `galois.py` — arithmetic in GF(2⁸)
+Reed–Solomon works on bytes as elements of the finite field GF(256). An element is a polynomial of degree
+< 8 over GF(2), stored as its 8 coefficient bits. Products are reduced modulo the primitive polynomial
+**x⁸ + x⁴ + x³ + x² + 1 (0x11D)**.
+
+- **Addition** is coefficient-wise mod 2, i.e. XOR. Subtraction is the same operation, and every element
+  is its own negative.
+- **Multiplication** uses log/antilog tables. Because 0x11D is primitive, α = x (the byte 2) generates all
+  255 nonzero elements: α⁰, α¹, …, α²⁵⁴ are distinct and α²⁵⁵ = 1. With EXP[i] = αⁱ and LOG = EXP⁻¹,
+
+  a · b = EXP[LOG[a] + LOG[b]],  a⁻¹ = EXP[255 − LOG[a]],  a / b = EXP[(LOG[a] − LOG[b]) mod 255]
+
+  EXP is stored twice over (510 entries), so the sum of two logs never needs a mod.
+- **Polynomials** over GF(256) (coefficients highest degree first) support add, multiply, Horner
+  evaluation and long division, which the Reed–Solomon encoder and decoder build on.
+
+The same operations exist as CUDA device functions that take EXP/LOG as device arrays, so an RS kernel can
+do field arithmetic per thread. The tests check the tables against a table-free shift-and-XOR multiply
+for all 65,536 pairs. They also check a · a⁻¹ = 1 for all 255 nonzero elements, and associativity and
+distributivity for all 256³ triples.
+
+### `reed_solomon.py` — RS(255,223)
+A systematic Reed–Solomon code over GF(256): 223 message bytes plus 32 parity bytes. It corrects any
+**t = 16** byte errors per block, whatever bits inside those bytes are wrong, which makes it strong
+against bursts. Byte i of a block is the coefficient of x²⁵⁴⁻ⁱ.
+
+- **Generator:** g(x) = (x − α⁰)(x − α¹)···(x − α³¹).
+- **Encoding (polynomial division):** c(x) = m(x)·x³² + (m(x)·x³² mod g(x)). Then c(x) is a multiple of
+  g(x) and so vanishes at α⁰…α³¹, and the message bytes appear unchanged. The single-block reference
+  divides with `galois.poly_divmod`. The batch and GPU encoders run the same division as a 32-byte shift
+  register.
+- **Syndromes:** Sⱼ = r(αʲ) for j = 0…31. All zero means no detectable error.
+- **Berlekamp–Massey** finds the shortest linear recurrence that generates the syndromes. Its connection
+  polynomial is the error locator Λ(x) = Π(1 − Xₖx), whose degree ν is the number of errors.
+- **Chien search** tests Λ(α⁻ᵖ) = 0 for all 255 positions p. Each root gives an error location Xₖ = αᵖ.
+- **Forney's formula** gives each error value, with Ω(x) = S(x)Λ(x) mod x³²:
+
+  eₖ = Xₖ · Ω(Xₖ⁻¹) / Λ′(Xₖ⁻¹)
+
+  In characteristic 2 the formal derivative Λ′ keeps only the odd-degree terms of Λ.
+- **Failure detection:** if ν > 16, or Chien finds fewer than ν roots in the field, or Λ′ vanishes at a
+  root, the block has too many errors. The decoder reports failure (status −1) and passes the received
+  message bytes through.
+
+On the GPU one thread decodes one block. Syndromes, Λ, Ω and the error list live in per-thread local
+arrays, and all field arithmetic uses the `galois.py` device functions.
+
+**Theory.** A coded bit errs with p = Q(√(2R·Eb/N0)), R = 223/255, and a byte with Pₛ = 1 − (1 − p)⁸.
+A bounded-distance decoder fails when more than 16 bytes are wrong and then leaves them in place, so
+
+  P_b = Σ_{i=17}^{255} C(255, i) Pₛⁱ (1 − Pₛ)^{255−i} · (i / 255) · (p / Pₛ)
+
+Here i/255 is the fraction of wrong bytes and p/Pₛ the fraction of wrong bits inside a wrong byte. The
+sum is done in log space. Miscorrection (landing on a wrong codeword) has probability ≈ 1/16! and is
+neglected. A Monte-Carlo check over 10,000 blocks agrees with the formula to 0.1 %.
+
 ### `link.py` — the Monte-Carlo pipeline
 Streams the bits for each SNR point through encode → modulate → AWGN → demodulate → decode in chunks. Each
 chunk holds a whole number of codewords and symbols. On the GPU the only per-chunk transfer to the host is
@@ -220,6 +304,8 @@ because they cannot be drawn on a log axis.
 ├── channel.py       Eb/N0 -> sigma, AWGN kernel
 ├── codes.py         channel-code interface and registry
 ├── hamming.py       Hamming(7,4) encode / syndrome decode, exact BER
+├── galois.py        GF(2^8) arithmetic: log/antilog tables, polynomials, CUDA device functions
+├── reed_solomon.py  RS(255,223): encoder, Berlekamp–Massey / Chien / Forney decoder, theory
 ├── link.py          end-to-end pipeline and BER estimation
 ├── theory.py        Q-function (GPU Riemann sum), theoretical BER
 ├── plots.py         BER plots

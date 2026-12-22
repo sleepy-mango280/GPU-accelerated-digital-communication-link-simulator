@@ -110,6 +110,14 @@ def ber_hamming(mod: str, ebn0_db, use_gpu: bool = True) -> np.ndarray:
     return post_decoding_ber(THEORY_UNCODED[mod](coded_db, use_gpu))
 
 
+def ber_rs(mod: str, ebn0_db, use_gpu: bool = True) -> np.ndarray:
+    """RS(255,223) over ``mod`` with independent bit errors (no bursts)."""
+    from reed_solomon import K, N, post_decoding_ber
+
+    coded_db = np.asarray(ebn0_db, dtype=np.float64) + 10.0 * np.log10(K / N)
+    return post_decoding_ber(THEORY_UNCODED[mod](coded_db, use_gpu))
+
+
 def theoretical_ber(mod: str, code: str, ebn0_db, use_gpu: bool = True) -> np.ndarray | None:
     """Theory curve for a (modulation, code) pair, or None if none is defined."""
     if mod not in THEORY_UNCODED:
@@ -118,4 +126,6 @@ def theoretical_ber(mod: str, code: str, ebn0_db, use_gpu: bool = True) -> np.nd
         return THEORY_UNCODED[mod](ebn0_db, use_gpu)
     if code == "hamming":
         return ber_hamming(mod, ebn0_db, use_gpu)
+    if code == "rs":
+        return ber_rs(mod, ebn0_db, use_gpu)
     return None
