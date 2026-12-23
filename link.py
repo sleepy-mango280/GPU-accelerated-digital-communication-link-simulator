@@ -92,6 +92,10 @@ class Link(ABC):
     def reseed(self, seed: int) -> None: ...
 
     @abstractmethod
+    def send(self, tx: np.ndarray, sigma: float) -> np.ndarray:
+        """Send specific info bits (a NumPy array) through the link; return the received bits."""
+
+    @abstractmethod
     def run_chunk(self, n_bits: int, sigma: float) -> int:
         """Send ``n_bits`` random info bits through the link; return the error count."""
 
@@ -115,6 +119,9 @@ class CpuLink(Link):
         coded = self.codec.encode_cpu(tx)
         rx_syms = self.add_noise(modulation.modulate_cpu(coded, self.table), sigma)
         return self.codec.decode_cpu(modulation.demodulate_cpu(rx_syms, self.table))
+
+    def send(self, tx: np.ndarray, sigma: float) -> np.ndarray:
+        return self.transmit(np.asarray(tx, dtype=np.uint8), sigma)
 
     def run_chunk(self, n_bits: int, sigma: float) -> int:
         tx = bitops.random_bits_cpu(n_bits, self.rng)
@@ -145,6 +152,11 @@ class GpuLink(Link):
             channel.awgn_gpu(syms, sigma, self.states, g)
         rx = modulation.demodulate_gpu(syms, self.table_dev, self.k_mod, g)
         return self.codec.decode_gpu(rx, g)
+
+    def send(self, tx: np.ndarray, sigma: float) -> np.ndarray:
+        from numba import cuda
+
+        return self.transmit(cuda.to_device(np.asarray(tx, dtype=np.uint8)), sigma).copy_to_host()
 
     def run_chunk(self, n_bits: int, sigma: float) -> int:
         tx = bitops.random_bits_gpu(n_bits, self.states, self.grid)

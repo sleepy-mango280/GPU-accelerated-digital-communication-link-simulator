@@ -51,13 +51,16 @@ python main.py --mod qpsk --code hamming --snr 0 12
 python main.py --mod 16qam --code rs --burst --snr 4 16
 python main.py --mod qpsk --burst --compare none hamming rs --snr 0 14 --bits 1e7
 python main.py --mod 16qam --constellation --snr 14 14
+python main.py --demo-text "hello world" --snr 3
+python main.py --demo-image --snr 2 8 --step 2
+python benchmark.py
 ```
 
 | Option | Meaning | Default |
 |---|---|---|
 | `--mod` | modulation (`bpsk`, `qpsk`, `16qam`) | `bpsk` |
 | `--code` | channel code (`none`, `hamming`, `rs`) | `none` |
-| `--snr START STOP` | Eb/N0 range in dB, inclusive | `0 10` |
+| `--snr DB` or `--snr START STOP` | one Eb/N0 in dB, or an inclusive range | `0 10` |
 | `--step` | Eb/N0 step in dB | `1` |
 | `--bits` | information bits per SNR point (accepts `1e7`) | `1e6` |
 | `--seed` | base random seed | `1234` |
@@ -65,6 +68,8 @@ python main.py --mod 16qam --constellation --snr 14 14
 | `--burst` | burst-noise (Gilbert–Elliott) channel instead of plain AWGN | off |
 | `--compare CODE …` | run several codes on the same channel, plot them together | — |
 | `--constellation` | save a received-constellation scatter at the first SNR | off |
+| `--demo-text TEXT` | send a message and print what arrives at each SNR | — |
+| `--demo-image [PATH]` | send an image (default: built-in test pattern), save a results grid | — |
 | `--out` | output directory | `results/` |
 | `--cpu` | use the NumPy reference instead of CUDA | off |
 | `--cudasim` | run the CUDA kernels on Numba's CPU simulator | off |
@@ -74,6 +79,12 @@ Plots for a coded link also show the uncoded theory curve, so the coding gain ca
 With `--burst` there is no closed-form curve, so the table shows simulation only, and the uncoded AWGN
 curve is drawn for reference. `--compare` writes `results/compare_<mod>[_burst].png`.
 Results are reproducible: each SNR point gets its own seed derived from `(seed, Eb/N0)`.
+
+The demos run all three codes unless `--code` or `--compare` picks some. At a given SNR every code sees
+the same noise draws, so the rows are a like-for-like comparison.
+
+`benchmark.py` times the full link on CPU and GPU from 1e4 to 1e8 bits (`--sizes` to change, `--mod` and
+`--code` to pick the link). `--update-readme` rewrites the table below, and `--cpu-only` runs without a GPU.
 
 ### Running without a GPU
 
@@ -144,7 +155,6 @@ and 0.47 dB at 1e-6, rising toward 0.5 dB at lower error rates. That is modest, 
 hard-decision code. With 1e7 bits, 11–12 dB produce no errors (the expected BER there is below 1e-7), so
 those points are not plotted.
 
-<<<<<<< HEAD
 ### Reed–Solomon RS(255,223) over BPSK
 
 `python main.py --cpu --mod bpsk --code rs --snr 3 7 --step 0.5 --bits 1e7`
@@ -223,10 +233,62 @@ At 15 dB there were 54 errors from a single failed block, out of 5,606. In that 
 bursts happened to touch 20 bytes. Coincidences like this set a small residual floor (around 1e-6 with
 these burst settings). Interleaving across blocks would push it lower.
 
-## The math, module by module
-=======
+### Sending a message
+
+`python main.py --cpu --demo-text "Reed-Solomon fixes bursts that Hamming cannot." --snr 0 8 --step 2`
+
+```
+ Eb/N0 dB  code       bit errors  received
+      2.0  none         9/368     "Reeu-solomo, fixm� bursts that HammIng canngt."
+      2.0  hamming     21/368     "Ree�-Sflg�on �ixes#b}rst�that Hamming(ca.nOtn"
+      2.0  rs          11/368     "Reeu-solomo, fixm� burcts that HammI~g canngt."
+
+      4.0  none         6/368     "Reed%Solomon dixes bursts that"HamMing0cannov."
+      4.0  hamming      0/368     "Reed-Solomon fixes bursts that Hamming cannot."
+      4.0  rs           9/368     "Reed%Sol/mon!dixes cursts that"HamMing0cannov."
+
+      6.0  none         0/368     "Reed-Solomon fixes bursts that Hamming cannot."
+      6.0  hamming      2/368     "Reed-Solonon fixes bursts that Hamming cannot."
+      6.0  rs           0/368     "Reed-Solomon fixes bursts that Hamming cannot."
+```
+
+Below about 5 dB, RS meets more than 16 bad bytes in its block, gives up, and passes the received bytes
+through. Its output then looks like the uncoded line, because both saw the same noise. With 368 bits per
+message, single runs are noisy: Hamming's 2 errors at 6 dB are bad luck, not a trend.
+
+### Sending an image
+
+`python main.py --cpu --demo-image --snr 2 8 --step 2` (a 96×96 test pattern, 73,728 bits)
+
+![Image over AWGN](results/demo_image_bpsk.png)
+
+`python main.py --cpu --mod qpsk --burst --demo-image --snr 8 14 --step 2`
+
+![Image over a burst channel](results/demo_image_qpsk_burst.png)
+
+On the burst channel, the uncoded and Hamming images keep small scars from the handful of bursts at every
+SNR. RS delivers the image intact each time.
+
+### Benchmark
+
+`python benchmark.py --update-readme`
+
+<!-- benchmark:start -->
+Full link, BPSK + code `none`, Eb/N0 = 6 dB. CPU: Apple M4 (NumPy). GPU: not measured.
+
+| bits | CPU time | GPU time | CPU Mbit/s | GPU Mbit/s | speedup |
+|---:|---:|---:|---:|---:|---:|
+| 1e+04 | 0.5 ms | — | 19.7 | — | — |
+| 1e+05 | 5.1 ms | — | 19.5 | — | — |
+| 1e+06 | 59.5 ms | — | 16.8 | — | — |
+| 1e+07 | 722.6 ms | — | 13.8 | — | — |
+| 1e+08 | 6.41 s | — | 15.6 | — | — |
+<!-- benchmark:end -->
+
+The GPU column needs an NVIDIA GPU. A free Google Colab T4 runtime is enough:
+`pip install -r requirements.txt`, then `python benchmark.py --update-readme`.
+
 ## Mathematical context
->>>>>>> 18165504907c8586c83ae720fae2d727472f8d5b
 
 ### `config.py` — simulation parameters
 Holds the default SNR range, bits per point, launch grid and seed. A Monte-Carlo BER estimate needs about
@@ -384,6 +446,18 @@ Streams the bits for each SNR point through encode → modulate → channel → 
 chunk holds a whole number of codewords and symbols. On the GPU the only per-chunk transfer to the host is
 the error count.
 
+### `demo.py` — sending real data
+Turns a message or an image into bits (UTF-8 text, or 8-bit grayscale pixels), pads them with zeros to a
+whole number of codewords and symbols, sends them through the same link the BER sweeps use, and trims the
+padding. Text is printed, with control characters from corrupted bytes shown as `·`. Images are drawn in a
+grid of codes × SNRs.
+
+### `benchmark.py` — timing
+Times `run_point` (random bits through the whole chain, then the error count) on both backends. Kernels
+are compiled in a warm-up run first, so JIT time is not counted. Sizes below 1e7 bits take the best of
+three runs. The GPU side copies the error count back after each chunk, so the timer stops only once the
+device has finished.
+
 ### `plots.py` — figures
 Semilog BER plots: simulated points as markers, theory as lines. Points with zero errors are left out,
 because they cannot be drawn on a log axis. Constellation plots scatter the received symbols around the ideal
@@ -404,7 +478,9 @@ points and label each point with its Gray bits.
 ├── reed_solomon.py  RS(255,223): encoder, Berlekamp–Massey / Chien / Forney decoder, theory
 ├── link.py          end-to-end pipeline and BER estimation
 ├── theory.py        Q-function (GPU Riemann sum), theoretical BER
-├── plots.py         BER plots
+├── plots.py         BER, constellation and image-grid plots
+├── demo.py          text and image sent through the link
+├── benchmark.py     CPU vs GPU timing, 1e4 to 1e8 bits
 ├── tests/           pytest suite (runs on the CUDA simulator without a GPU)
 └── results/         generated CSVs and PNGs
 ```

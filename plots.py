@@ -69,3 +69,27 @@ def plot_constellation(rx: np.ndarray, table: np.ndarray, path: Path, title: str
     fig.savefig(path, dpi=130)
     plt.close(fig)
     return path
+
+
+def plot_image_grid(original: np.ndarray, panels: dict, codes: list[str], snrs: list[float],
+                    path: Path, title: str) -> Path:
+    # Rows = codes, columns = SNRs; the first column is the original image.
+    fig, axes = plt.subplots(len(codes), len(snrs) + 1, figsize=(1.9 * (len(snrs) + 1), 2.1 * len(codes)),
+                             squeeze=False)
+    for r, code in enumerate(codes):
+        axes[r, 0].imshow(original, cmap="gray", vmin=0, vmax=255)
+        axes[r, 0].set_title("original" if r == 0 else "", fontsize=9)
+        axes[r, 0].set_ylabel(code, fontsize=10, fontweight="bold")
+        for c, snr in enumerate(snrs, start=1):
+            img, ber = panels[(code, snr)]
+            axes[r, c].imshow(img, cmap="gray", vmin=0, vmax=255)
+            axes[r, c].set_title(f"{snr:g} dB  BER {ber:.1e}" if ber else f"{snr:g} dB  no errors", fontsize=8)
+    for ax in axes.ravel():
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.suptitle(title)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path

@@ -7,9 +7,11 @@ Examples:
     python main.py --mod 16qam --code rs --burst --snr 4 16
     python main.py --mod qpsk --burst --compare none hamming rs --snr 0 14
     python main.py --mod 16qam --constellation --snr 12 12
+    python main.py --demo-text "hello world" --snr 3
+    python main.py --demo-image --snr 2 8 --step 2
 
 Results go to results/ber_<mod>_<code>[_burst].csv and .png, compare_<mod>[_burst].png,
-and constellation_<mod>.png.
+constellation_<mod>.png and demo_image_<mod>.png.
 """
 from __future__ import annotations
 
@@ -35,9 +37,9 @@ def bit_count(text: str) -> int:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="GPU-accelerated digital communication link simulator")
     p.add_argument("--mod", default="bpsk", help="modulation: bpsk, qpsk, 16qam")
-    p.add_argument("--code", default="none", help="channel code: none, hamming, rs")
-    p.add_argument("--snr", nargs=2, type=float, default=[0.0, 10.0], metavar=("START", "STOP"),
-                   help="Eb/N0 range in dB (inclusive)")
+    p.add_argument("--code", default=None, help="channel code: none, hamming, rs (default none)")
+    p.add_argument("--snr", nargs="+", type=float, default=[0.0, 10.0], metavar="DB",
+                   help="Eb/N0 in dB: one value, or START STOP (inclusive, see --step)")
     p.add_argument("--step", type=float, default=1.0, help="Eb/N0 step in dB")
     p.add_argument("--bits", type=bit_count, default=1_000_000, help="info bits per SNR point")
     p.add_argument("--seed", type=int, default=DEFAULT_SEED)
@@ -48,18 +50,25 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
                    help="run several codes on the same channel and plot them together")
     p.add_argument("--constellation", action="store_true",
                    help="save a received-constellation scatter plot at the first SNR and exit")
-    p.add_argument("--demo-text", default=None, help="send a text message through the link")
+    p.add_argument("--demo-text", default=None,
+                   help="send a text message through the link and print what arrives "
+                        "(all three codes unless --code or --compare is given)")
+    p.add_argument("--demo-image", nargs="?", const="", default=None, metavar="PATH",
+                   help="send an image (default: built-in test pattern) and save a grid of results")
     p.add_argument("--out", type=Path, default=RESULTS_DIR, help="output directory")
     backend = p.add_mutually_exclusive_group()
     backend.add_argument("--cpu", action="store_true", help="use the NumPy reference (no GPU)")
     backend.add_argument("--cudasim", action="store_true",
                          help="run CUDA kernels on Numba's CPU simulator (slow)")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if len(args.snr) > 2:
+        p.error("--snr takes one value or START STOP")
+    return args
 
 
 def build_config(args: argparse.Namespace) -> SimConfig:
-    cfg = SimConfig(mod=args.mod, code=args.code, snr_start_db=args.snr[0],
-                    snr_stop_db=args.snr[1], snr_step_db=args.step, total_bits=args.bits,
+    cfg = SimConfig(mod=args.mod, code=args.code or "none", snr_start_db=args.snr[0],
+                    snr_stop_db=args.snr[-1], snr_step_db=args.step, total_bits=args.bits,
                     seed=args.seed, burst=args.burst)
     if simulator_enabled():
         cfg = cfg.for_simulator()
@@ -174,6 +183,20 @@ def run_constellation(cfg: SimConfig, out_dir: Path) -> None:
     print(f"Saved   : {png}")
 
 
+def run_demo(args: argparse.Namespace, cfg: SimConfig, use_gpu: bool, backend: str) -> None:
+    import demo
+
+    codes = args.compare or ([args.code] if args.code else demo.DEFAULT_CODES)
+    snrs = cfg.snr_points()
+    print(f"Backend : {backend}")
+    if args.demo_text is not None:
+        demo.run_text_demo(args.demo_text, snrs, codes, cfg, use_gpu)
+    if args.demo_image is not None:
+        img = demo.load_image(Path(args.demo_image)) if args.demo_image else demo.test_pattern()
+        png = demo.run_image_demo(img, snrs, codes, cfg, use_gpu, args.out)
+        print(f"Saved   : {png}")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.cudasim:
@@ -186,11 +209,11 @@ def main(argv: list[str] | None = None) -> int:
         except CudaUnavailableError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-    if args.demo_text is not None:
-        print("error: --demo-text is not implemented yet", file=sys.stderr)
-        return 2
     cfg = build_config(args)
     try:
+        if args.demo_text is not None or args.demo_image is not None:
+            run_demo(args, cfg, use_gpu, backend)
+            return 0
         if args.constellation:
             run_constellation(cfg, args.out)
             return 0

@@ -68,6 +68,10 @@ def enable_simulator() -> None:
     if "numba" in sys.modules and not simulator_enabled():
         raise RuntimeError("enable_simulator() called after numba was imported")
     os.environ[SIM_ENV_VAR] = "1"
+    # Under the simulator every RNG setup raises a (filtered) NumbaWarning, and
+    # numba's colour highlighting wraps stdout again for each one until printing
+    # recurses too deep. Plain messages avoid that.
+    os.environ.setdefault("NUMBA_DISABLE_ERROR_MESSAGE_HIGHLIGHTING", "1")
 
 
 def cuda_driver_present() -> bool:
