@@ -116,7 +116,7 @@ def fmt_rate(bits: int, seconds: float | None) -> str:
 
 def markdown_table(rows: list[Row], cfg: SimConfig, cpu: str, gpu: str) -> str:
     lines = [
-        f"Full link, {cfg.mod.upper()} + code `{cfg.code}`, Eb/N0 = {BENCH_SNR_DB:g} dB. "
+        f"Full link, {cfg.mod.upper()} + code `{cfg.code}`, $E_b/N_0$ = {BENCH_SNR_DB:g} dB. "
         f"CPU: {cpu} (NumPy). GPU: {gpu}.",
         "",
         "| bits | CPU time | GPU time | CPU Mbit/s | GPU Mbit/s | speedup |",
