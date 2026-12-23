@@ -1,16 +1,21 @@
 """Shared test setup.
 
-Without an NVIDIA driver, the GPU tests run the same kernels on Numba's CUDA
-simulator. This has to be decided before anything imports numba.cuda.
+GPU tests run on the real device when numba can use one, otherwise on Numba's
+CUDA simulator. This has to be decided before anything imports numba, and the
+choice is printed in the pytest header so a run never silently uses the wrong one.
 """
 import pytest
 
-from gpu import Grid, cuda_driver_present, enable_simulator, require_cuda, simulator_enabled
+from gpu import Grid, cuda_device_usable, enable_simulator, require_cuda, simulator_enabled
 
-if not cuda_driver_present() and not simulator_enabled():
+if not simulator_enabled() and not cuda_device_usable():
     enable_simulator()
 
-require_cuda()  
+DEVICE = require_cuda()
+
+
+def pytest_report_header(config) -> str:
+    return f"CUDA backend: {DEVICE}"
 
 
 @pytest.fixture(scope="session")

@@ -79,6 +79,24 @@ def cuda_driver_present() -> bool:
     return any(ctypes.util.find_library(name) for name in ("cuda", "nvcuda"))
 
 
+def cuda_device_usable() -> bool:
+    """Ask numba in a child process whether a real GPU works.
+
+    Unlike cuda_driver_present() this also finds drivers outside the standard
+    library paths (as on Colab), and it leaves this process free to pick the
+    simulator because numba is not imported here.
+    """
+    import subprocess
+
+    probe = "from numba import cuda; raise SystemExit(0 if cuda.is_available() else 1)"
+    env = {**os.environ, SIM_ENV_VAR: "0"}
+    try:
+        return subprocess.run([sys.executable, "-c", probe], env=env, capture_output=True,
+                              timeout=120).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def _silence_simulator_warnings() -> None:
     """The simulator triggers harmless NumbaWarnings and uint64 overflow
     warnings inside numba.cuda.random (xoroshiro relies on wrap-around)."""

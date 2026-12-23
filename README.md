@@ -285,8 +285,11 @@ Full link, BPSK + code `none`, $E_b/N_0$ = 6 dB. CPU: Apple M4 (NumPy). GPU: not
 | 1e+08 | 6.41 s | — | 15.6 | — | — |
 <!-- benchmark:end -->
 
-The GPU column needs an NVIDIA GPU. A free Google Colab T4 runtime is enough:
-`pip install -r requirements.txt`, then `python benchmark.py --update-readme`.
+The GPU columns need an NVIDIA GPU. A free Google Colab T4 runtime is enough, and
+[`notebooks/colab_gpu_benchmark.ipynb`](notebooks/colab_gpu_benchmark.ipynb) does the whole run. It runs the
+test suite on the GPU, then the benchmark, and downloads the updated `README.md` and `benchmark.csv`:
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sleepy-mango280/GPU-accelerated-digital-communication-link-simulator/blob/main/notebooks/colab_gpu_benchmark.ipynb)
 
 ## Mathematical context
 
