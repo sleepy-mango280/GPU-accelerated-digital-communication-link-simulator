@@ -515,28 +515,6 @@ Semilog BER plots: simulated points as markers, theory as lines. Points with zer
 because they cannot be drawn on a log axis. Constellation plots scatter the received symbols around the ideal
 points and label each point with its Gray bits.
 
-## Project layout
-
-```
-├── main.py          CLI entry point
-├── config.py        defaults: SNR range, bits, grid, seed
-├── gpu.py           CUDA check, simulator switch, grid, RNG states
-├── bits.py          text <-> bits, random bits, error counting
-├── modulation.py    constellation tables, modulate / nearest-point demodulate
-├── channel.py       Eb/N0 -> sigma, AWGN kernel
-├── codes.py         channel-code interface and registry
-├── hamming.py       Hamming(7,4) encode / syndrome decode, exact BER
-├── galois.py        GF(2^8) arithmetic: log/antilog tables, polynomials, CUDA device functions
-├── reed_solomon.py  RS(255,223): encoder, Berlekamp–Massey / Chien / Forney decoder, theory
-├── link.py          end-to-end pipeline and BER estimation
-├── theory.py        Q-function (GPU Riemann sum), theoretical BER
-├── plots.py         BER, constellation and image-grid plots
-├── demo.py          text and image sent through the link
-├── benchmark.py     CPU vs GPU timing, 1e4 to 1e8 bits
-├── tests/           pytest suite (runs on the CUDA simulator without a GPU)
-└── results/         generated CSVs and PNGs
-```
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
