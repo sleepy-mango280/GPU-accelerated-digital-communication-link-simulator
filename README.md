@@ -96,8 +96,8 @@ fallbacks are available:
   kernel logic but is very slow (~20k bits in 40 s), gives no speedup, and does not compile the kernels
   for real GPU hardware.
 
-The results below were produced with the NumPy reference. Running the kernels on the simulator gives
-outputs identical to the reference for every stage.
+The BER results below were produced with the NumPy reference, and running the kernels on the simulator gives
+outputs identical to the reference for every stage. The benchmark ran on an NVIDIA Tesla T4.
 
 ## Tests
 
@@ -274,19 +274,26 @@ SNR. RS delivers the image intact each time.
 `python benchmark.py --update-readme`
 
 <!-- benchmark:start -->
-Full link, BPSK + code `none`, $E_b/N_0$ = 6 dB. CPU: Apple M4 (NumPy). GPU: not measured.
+Full link, BPSK + code `none`, $E_b/N_0$ = 6 dB. CPU: Intel(R) Xeon(R) CPU @ 2.00GHz (NumPy). GPU: Tesla T4 (compute capability 7.5).
 
 | bits | CPU time | GPU time | CPU Mbit/s | GPU Mbit/s | speedup |
 |---:|---:|---:|---:|---:|---:|
-| 1e+04 | 0.5 ms | — | 19.7 | — | — |
-| 1e+05 | 5.1 ms | — | 19.5 | — | — |
-| 1e+06 | 59.5 ms | — | 16.8 | — | — |
-| 1e+07 | 722.6 ms | — | 13.8 | — | — |
-| 1e+08 | 6.41 s | — | 15.6 | — | — |
+| 1e+04 | 0.8 ms | 14.7 ms | 11.8 | 0.7 | 0.1× |
+| 1e+05 | 7.2 ms | 14.9 ms | 13.9 | 6.7 | 0.5× |
+| 1e+06 | 97.5 ms | 15.6 ms | 10.3 | 64.2 | 6.3× |
+| 1e+07 | 1.43 s | 36.9 ms | 7.0 | 271.4 | 38.7× |
+| 1e+08 | 12.71 s | 145.0 ms | 7.9 | 689.7 | 87.6× |
 <!-- benchmark:end -->
 
-The GPU columns need an NVIDIA GPU. A free Google Colab T4 runtime is enough, and
-[`notebooks/colab_gpu_benchmark.ipynb`](notebooks/colab_gpu_benchmark.ipynb) does the whole run. It runs the
+At $10^8$ bits the T4 pushes the whole link (bit generation, modulation, noise, demodulation and error
+counting) at **690 Mbit/s, 88× faster** than NumPy on the same machine. Below about $10^6$ bits the GPU is
+*slower*, because every run pays a fixed ~15 ms before any bits move. Almost all of that is creating the
+65,536 xoroshiro128+ states (one per thread) on the host and copying them to the device. The simulator
+recreates them for each SNR point so each point is reproducible on its own. Past $10^6$ bits that cost is
+negligible and the GPU's throughput takes over: 6× at $10^6$, 39× at $10^7$, 88× at $10^8$.
+
+The table was measured on a free Google Colab T4 runtime.
+[`notebooks/colab_gpu_benchmark.ipynb`](notebooks/colab_gpu_benchmark.ipynb) repeats the whole run. It runs the
 test suite on the GPU, then the benchmark, and downloads the updated `README.md` and `benchmark.csv`:
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/sleepy-mango280/GPU-accelerated-digital-communication-link-simulator/blob/main/notebooks/colab_gpu_benchmark.ipynb)
