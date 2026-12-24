@@ -5,16 +5,14 @@ from numba import cuda
 
 from gpu import Grid
 
-PRIM_POLY = 0x11D  # x^8 + x^4 + x^3 + x^2 + 1
+PRIM_POLY = 0x11D
 FIELD_SIZE = 256
-ORDER = FIELD_SIZE - 1  # multiplicative group size; alpha^255 = 1
+ORDER = FIELD_SIZE - 1
 
 
 def build_tables() -> tuple[np.ndarray, np.ndarray]:
-    # EXP[i] = alpha^i with alpha = x (= 2), reduced mod PRIM_POLY.
-    # EXP is doubled to 510 entries so EXP[LOG[a] + LOG[b]] never needs a mod.
     exp = np.zeros(2 * ORDER, dtype=np.uint8)
-    log = np.zeros(FIELD_SIZE, dtype=np.int32)  # LOG[0] is undefined; callers guard zero
+    log = np.zeros(FIELD_SIZE, dtype=np.int32)
     x = 1
     for i in range(ORDER):
         exp[i] = x
@@ -29,7 +27,6 @@ def build_tables() -> tuple[np.ndarray, np.ndarray]:
 EXP, LOG = build_tables()
 
 
-# Scalar arithmetic (CPU). Addition and subtraction are both XOR in characteristic 2.
 
 def add(a: int, b: int) -> int:
     return a ^ b
@@ -62,8 +59,6 @@ def power(a: int, n: int) -> int:
 
 
 def mul_carryless(a: int, b: int) -> int:
-    # Table-free shift-and-add multiply, reducing by PRIM_POLY as we go.
-    # Slow, but an independent check on the log/antilog tables.
     result = 0
     while b:
         if b & 1:
@@ -82,7 +77,6 @@ def mul_vec(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.where((a == 0) | (b == 0), 0, prod).astype(np.uint8)
 
 
-# Polynomials over GF(256): lists of coefficients, highest degree first.
 
 def poly_scale(p: list[int], x: int) -> list[int]:
     return [mul(c, x) for c in p]
@@ -107,13 +101,12 @@ def poly_mul(p: list[int], q: list[int]) -> list[int]:
 
 def poly_eval(p: list[int], x: int) -> int:
     y = 0
-    for c in p:  # Horner's rule
+    for c in p:  #horner's rule
         y = mul(y, x) ^ c
     return y
 
 
 def poly_divmod(dividend: list[int], divisor: list[int]) -> tuple[list[int], list[int]]:
-    # Long division; "subtract" is XOR.
     if not any(divisor):
         raise ZeroDivisionError("polynomial division by zero")
     divisor = list(divisor)
@@ -133,8 +126,6 @@ def poly_divmod(dividend: list[int], divisor: list[int]) -> tuple[list[int], lis
     return out[:n_quot], out[n_quot:]
 
 
-# GPU device functions. Kernels pass in the EXP/LOG tables as device arrays.
-# There are no exceptions on the device: division by zero returns 0.
 
 @cuda.jit(device=True)
 def mul_dev(a, b, exp, log):
@@ -159,7 +150,6 @@ def inv_dev(a, exp, log):
 
 @cuda.jit(device=True)
 def poly_eval_dev(p, n, x, exp, log):
-    # Horner's rule on the first n coefficients of p (highest degree first).
     y = 0
     for i in range(n):
         y = mul_dev(y, x, exp, log) ^ p[i]
