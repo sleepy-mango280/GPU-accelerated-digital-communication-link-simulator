@@ -19,7 +19,6 @@ def _apply_sign(q_abs: np.ndarray, negative: np.ndarray) -> np.ndarray:
     return np.where(negative, 1.0 - q_abs, q_abs)
 
 def q_function_cpu(x, n_slices: int = DEFAULT_SLICES) -> np.ndarray:
-    """Q(x) via Craig's formula and a NumPy midpoint Riemann sum."""
     ax, neg = _split_sign(x)
     h = (math.pi / 2) / n_slices
     theta = (np.arange(n_slices) + 0.5) * h
@@ -39,7 +38,6 @@ def _craig_q_kernel(x, n_slices, out):
         cuda.atomic.add(out, ix, partial * h / math.pi)
 
 def q_function_gpu(x, n_slices: int = DEFAULT_SLICES) -> np.ndarray:
-    """Q(x) via Craig's formula, Riemann sum evaluated on the GPU."""
     ax, neg = _split_sign(x)
     if ax.size == 0:
         return ax
@@ -58,7 +56,6 @@ def db_to_linear(db) -> np.ndarray:
     return 10.0 ** (np.asarray(db, dtype=np.float64) / 10.0)
 
 def ber_bpsk(ebn0_db, use_gpu: bool = True) -> np.ndarray:
-    """Uncoded BPSK (and Gray QPSK) in AWGN: Q(sqrt(2 Eb/N0))."""
     return q_function(np.sqrt(2.0 * db_to_linear(ebn0_db)), use_gpu)
 
 def ber_16qam(ebn0_db, use_gpu: bool = True) -> np.ndarray:
@@ -75,7 +72,6 @@ THEORY_UNCODED = {
 
 
 def ber_hamming(mod: str, ebn0_db, use_gpu: bool = True) -> np.ndarray:
-    """Hard-decision Hamming(7,4) over ``mod``: exact given the coded-bit error rate."""
     from hamming import K, N, post_decoding_ber
 
     coded_db = np.asarray(ebn0_db, dtype=np.float64) + 10.0 * np.log10(K / N)
