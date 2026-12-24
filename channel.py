@@ -33,14 +33,6 @@ def awgn_gpu(symbols, sigma: float, states, grid: Grid) -> None:
     _awgn_kernel[grid.blocks, grid.threads](states, symbols, np.float32(sigma))
 
 
-# Burst noise: Gilbert-Elliott channel. A two-state Markov chain runs over the
-# symbols. In the good state the noise is plain AWGN (sigma). In the bad state
-# a jammer adds variance jam_std^2 per dimension. The chain moves good -> bad
-# with probability p_gb per symbol and bad -> good with p_bg, so time spent in
-# each state is geometric: mean burst 1/p_bg symbols, mean gap 1/p_gb symbols,
-# and the long-run bad fraction is p_gb / (p_gb + p_bg).
-
-
 def burst_probs(mean_burst_bits: float, mean_gap_bits: float, bits_per_symbol: int) -> tuple[float, float]:
     p_gb = min(1.0, bits_per_symbol / mean_gap_bits)
     p_bg = min(1.0, bits_per_symbol / mean_burst_bits)
@@ -48,8 +40,6 @@ def burst_probs(mean_burst_bits: float, mean_gap_bits: float, bits_per_symbol: i
 
 
 def burst_mask_cpu(n: int, p_gb: float, p_bg: float, rng: np.random.Generator) -> np.ndarray:
-    # Draw alternating geometric sojourn lengths instead of stepping the chain
-    # symbol by symbol. The first state comes from the stationary distribution.
     bad = rng.random() < p_gb / (p_gb + p_bg)
     cycle = 1.0 / p_gb + 1.0 / p_bg
     flags, lengths, total = [], [], 0
@@ -74,10 +64,6 @@ def burst_cpu(symbols: np.ndarray, sigma: float, jam_std: float, p_gb: float, p_
 
 @cuda.jit
 def _burst_kernel(states, symbols, sigma, sigma_bad, p_gb, p_bg, segment):
-    # The chain is sequential, so each thread runs it over a contiguous segment
-    # (grid-stride over segments) and starts each segment in the stationary
-    # distribution. Segments are much longer than bursts, so cutting the chain
-    # at segment edges barely matters.
     tid = cuda.grid(1)
     pi_bad = p_gb / (p_gb + p_bg)
     n_seg = (symbols.size + segment - 1) // segment
