@@ -8,21 +8,6 @@ stays on the GPU from bit generation to error counting, so millions of bits per 
 time. Each GPU stage also has a NumPy reference implementation, used for testing and as a CPU
 baseline. Simulated curves are checked against closed-form theory.
 
-## Block diagram
-
-```mermaid
-flowchart LR
-    A[random bits<br/>bits.py] --> B[encoder<br/>codes.py]
-    B --> C[modulator<br/>modulation.py]
-    C --> D((AWGN channel<br/>channel.py))
-    D --> E[demodulator<br/>modulation.py]
-    E --> F[decoder<br/>codes.py]
-    F --> G[error count<br/>bits.py]
-    A -. reference bits .-> G
-    G --> H[BER vs Eb/N0<br/>plots.py]
-    T[theory.py<br/>Q-function] --> H
-```
-
 ## Setup
 
 Requires Python 3.10+. For real GPU runs you also need an NVIDIA GPU with a working driver and CUDA toolkit.
